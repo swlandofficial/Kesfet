@@ -234,6 +234,120 @@ def table_unit(tbl):
 def para_text_c(c):
     return ' '.join(para_text(p) for p in c.iter(W + 'p'))
 
+# ------------------------------------------------------------------ kod bloğu algılama
+KW = (r'^\s*(using|namespace|class|public|private|protected|internal|static|void|int|string|double|float|bool|char|long|var|'
+      r'if|else|for|foreach|while|do|switch|case|return|break|continue|try|catch|finally|new|abstract|override|virtual|'
+      r'interface|struct|enum|Console\.|#include|printf|scanf|SELECT|INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|FROM|WHERE)\b')
+PROSE = re.compile(r'[a-zçğıöşü]{3,} [a-zçğıöşü]{3,} [a-zçğıöşü]{3,} [a-zçğıöşü]{3,}.*[.:]$')
+
+
+def codey_text(t):
+    s_ = t.strip()
+    if re.match(r'^[{}];?$', s_) or s_.startswith('//'):
+        return True
+    if re.match(r'^((public|private|internal|abstract|sealed|static|partial)\s+)*(class|interface|struct|enum|namespace)\s+[\w.<>]+(\s*:\s*[\w.<>, ]+)?$', s_):
+        return True
+    if re.match(r'^(else|do|try|finally)$', s_):
+        return True
+    code = re.split(r'(?<!:)//', s_)[0].strip()  # satır sonu yorumunu düz yazı denetiminden çıkar
+    if not code:
+        return True
+    if re.match(KW, code) and re.search(r'[;{}()=]', code) and not PROSE.search(code):
+        return True
+    if re.match(r'^\s{4,}\S', t) and re.search(r'[;{}=()]', code) and not PROSE.search(code):
+        return True
+    return False
+
+
+def line_kind(k):
+    """True = kod satırı, None = boş satır, False = kod değil."""
+    if k >= len(items) or items[k].tag != W + 'p':
+        return False
+    q = items[k]
+    if pstyle(q).startswith('Balk') or images_of(q):
+        return False
+    t = para_text(q).replace('\t', '    ').rstrip()
+    if not t.strip():
+        return None
+    if pstyle(q) == CODE_STYLE or is_mono_para(q) or codey_text(t):
+        return True
+    return False
+
+
+def guess_lang(code):
+    if re.search(r'#include|printf\(|scanf\(', code):
+        return 'C'
+    if re.search(r'System\.out|public static void main', code):
+        return 'Java'
+    if re.search(r'^\s*(SELECT|INSERT INTO|CREATE TABLE|UPDATE \w+ SET)\b', code, re.M | re.I):
+        return 'SQL'
+    if re.search(r'Console\.|using System|\bstring\b|\bnamespace\b|\bforeach\b|\bclass \w+', code):
+        return 'C#'
+    return ''
+
+
+def collect_code_run(i, label):
+    """i'den başlayan kod bloğunu toplar. Döner: (satırlar, sonraki_indeks, dil) ya da None."""
+    j = i + 1 if label else i
+    first = line_kind(j)
+    if first is not True:
+        return None
+    # etiketsiz ve kod yazı tipinde/stilinde olmayan satırlar için en az 3 kod satırı iste
+    styled = lambda k: pstyle(items[k]) == CODE_STYLE or is_mono_para(items[k])
+    if not label and not styled(j):
+        n, k = 0, j
+        while k < len(items) and line_kind(k) is not False and n < 3:
+            n += line_kind(k) is True
+            k += 1
+        if n < 3:
+            return None
+    elif not label and not styled(j) is False:
+        pass
+    if not label:
+        # tek satırlık kod/mono madde: bir sonraki satır da kod olmalı
+        nk = j + 1
+        while nk < len(items) and line_kind(nk) is None:
+            nk += 1
+        if line_kind(nk) is not True:
+            return None
+    lines = []
+    k = j
+    while k < len(items):
+        kind = line_kind(k)
+        if kind is True:
+            lines.append(para_text(items[k]).replace('\t', '    ').rstrip())
+        elif kind is None:
+            nk = k + 1
+            while nk < len(items) and line_kind(nk) is None:
+                nk += 1
+            if line_kind(nk) is not True:
+                break
+            lines.append('')
+        else:
+            break
+        k += 1
+    while lines and not lines[-1].strip():
+        lines.pop()
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    if not lines:
+        return None
+    lines = textwrap.dedent('\n'.join(lines)).split('\n')
+    # Kaynak belgedeki yazım hatası: kapanış parantezleri yorum satırının sonuna yapışmış ("// ...  }}")
+    fixed = []
+    for ln in lines:
+        m = re.match(r'^(\s*)(.*//.*?\S)\s{2,}(\}+)\s*$', ln)
+        if m:
+            ind, body, braces = m.groups()
+            fixed.append(ind + body)
+            for n_, br in enumerate(braces):
+                fixed.append(' ' * max(0, len(ind) - 4 * (n_ + 1)) + br)
+        else:
+            fixed.append(ln)
+    lines = fixed
+    lang = label or guess_lang('\n'.join(lines))
+    return lines, k, lang
+
 
 counters = {}
 i = 0
@@ -249,31 +363,14 @@ while i < len(items):
     stripped = text.strip()
     imgs = images_of(el)
     label = stripped if stripped in LANG_LABELS else None
-    nxt = items[i + 1] if i + 1 < len(items) else None
-    if (label and nxt is not None and nxt.tag == W + 'p' and (pstyle(nxt) == CODE_STYLE or is_mono_para(nxt))) or \
-            (st == CODE_STYLE and stripped) or (is_mono_para(el) and numinfo(el) is None and not st.startswith('Balk')
-                                                 and i + 1 < len(items) and items[i + 1].tag == W + 'p' and (is_mono_para(items[i + 1]) or pstyle(items[i + 1]) == CODE_STYLE)):
-        j = i + 1 if label else i
-        lines = []
-        while j < len(items) and items[j].tag == W + 'p' and not images_of(items[j]) and (
-                pstyle(items[j]) == CODE_STYLE or
-                (numinfo(items[j]) is None and not pstyle(items[j]).startswith('Balk') and is_mono_para(items[j])) or
-                (not para_text(items[j]).strip() and j + 1 < len(items) and items[j + 1].tag == W + 'p' and
-                 (pstyle(items[j + 1]) == CODE_STYLE or is_mono_para(items[j + 1])))):
-            lines.append(para_text(items[j]).replace('\t', '    ').rstrip())
-            j += 1
-        while lines and not lines[-1].strip():
-            lines.pop()
-        while lines and not lines[0].strip():
-            lines.pop(0)
-        if lines:
-            lines = textwrap.dedent('\n'.join(lines)).split('\n')
-            lang = label or ''
-            cap = f'<div class="code-lang">{html.escape(lang)}</div>' if lang and lang != 'Plaintext' else ''
-            units.append({'idx': i, 'kind': 'code', 'text': '\n'.join(lines),
-                          'html': f'<div class="code">{cap}<pre>{highlight(chr(10).join(lines), lang)}</pre></div>'})
-            i = j
-            continue
+    run = collect_code_run(i, label)
+    if run:
+        lines, j, lang = run
+        cap = f'<div class="code-lang">{html.escape(lang)}</div>' if lang and lang != 'Plaintext' else ''
+        units.append({'idx': i, 'kind': 'code', 'text': '\n'.join(lines),
+                      'html': f'<div class="code">{cap}<pre>{highlight(chr(10).join(lines), lang)}</pre></div>'})
+        i = j
+        continue
     if imgs:
         for target, wcm in imgs:
             wmm = min(165, wcm * 10) if wcm else 120
