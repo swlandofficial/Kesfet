@@ -8,3 +8,11 @@
 4. `python merge.py - cover.pdf body.pdf kitapcik.pdf`: kapağı ve gövdeyi birleştirir (pypdf), PDF yer imlerini korur.
 
 Gereken yazı tipleri: Inter, Inter Display, JetBrains Mono.
+
+## Sınav Notları kitapçığı
+
+`GYS_Bilgisayar_Muhendisligi_Sinav_Notlari_Kitapcik.pdf` aynı kapak ve biçimle, ReportLab ile üretilmiş sınav notları PDF'inden elde edildi:
+
+1. `python -I pdf2html.py notlar.pdf notlar.html <katex/dist> <style.css>` (PyMuPDF gerekir): başlıkları, listeleri, tabloları (çizgi ızgarasından), kod kutularını ve soru kartlarını (Konu Başlığı / Cevap) yazı tipi ve konum bilgisinden çıkarır. Sayfa geçişinde bölünen kod ve tablolar birleştirilir.
+2. `notlar.css`, `style.css` üzerine soru kartı ve cevap stillerini ekler.
+3. `node render.js notlar.html <çıktı dizini> "GYS · Bilgisayar Mühendisliği — Sınav Notları"` ve `merge.py` ile PDF üretilir.

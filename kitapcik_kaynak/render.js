@@ -5,8 +5,9 @@ const path = require('path');
 const fs = require('fs');
 
 const [htmlPath, outDir] = process.argv.slice(2);
+const LABEL = process.argv[4] || 'GYS · Bilgisayar Mühendisliği — Konu Özetleri';
 const FOOTER = `<div style="width:100%;font-family:Inter,sans-serif;font-size:7.5pt;color:#7a8394;padding:0 19mm;display:flex;justify-content:space-between;">
-  <span>GYS · Bilgisayar Mühendisliği — Konu Özetleri</span><span><span class="pageNumber"></span></span></div>`;
+  <span>${LABEL}</span><span><span class="pageNumber"></span></span></div>`;
 
 (async () => {
   const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
