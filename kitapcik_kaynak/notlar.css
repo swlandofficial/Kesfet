@@ -14,3 +14,6 @@ hr.sep { border: 0; border-top: 1px dashed #c9d1dc; margin: 5mm 0; }
 .q .code { background: var(--code-bg); }
 sup { font-size: .7em; line-height: 0; }
 td code, th code { font-size: .92em; }
+figure.img { margin: 3mm 0 5mm; text-align: center; break-inside: avoid; }
+figure.img img { width: auto; height: auto; max-height: 110mm; border: 1px solid var(--rule); border-radius: 3px; }
+ol > li[value]::marker { color: var(--teal); }
